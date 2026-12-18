@@ -1,8 +1,0 @@
-# Only the README and the web edition of the map (docs/) go to GitHub.
-# Everything else of the project stays in Dropbox.
-/*
-!/.gitignore
-!/README.md
-!/docs/
-desktop.ini
-.dropbox
