@@ -58,8 +58,8 @@ button { font:inherit; color:var(--ink-2); background:var(--panel);
   border:1px solid var(--rule); border-radius:7px; padding:4px 9px;
   cursor:pointer; }
 button:hover { color:var(--ink); }
-main { flex:1; display:grid;
-  grid-template-columns:270px minmax(0,1fr) 440px; min-height:0; }
+main { flex:1; display:grid; position:relative; min-height:0;
+  grid-template-columns:var(--left-panel,270px) minmax(0,1fr) var(--right-panel,440px); }
 nav { border-right:1px solid var(--rule); overflow:auto; padding:8px 0;
   background:var(--surface); }
 nav details { border-bottom:1px solid var(--grid); }
@@ -127,6 +127,29 @@ aside h2 { font-size:14px; margin:0; font-weight:600; }
   border-radius:7px; box-shadow:0 4px 14px rgba(0,0,0,.12); padding:5px 8px; }
 .maptip:before { display:none; }
 .maptip .v { color:var(--ink-2); font-variant-numeric:tabular-nums; }
+/* The panels on each side of the map can be widened, narrowed or closed: the
+   reader drags the edge of a panel, or clicks the arrow on it. */
+.splitter { display:none; }
+@media (min-width:861px) {
+  main > :first-child { grid-column:1; min-width:0; }
+  #map { grid-column:2; }
+  main > aside { grid-column:3; min-width:0; }
+  main.left-closed > :first-child, main.right-closed > aside { display:none; }
+  .splitter { display:block; position:absolute; top:0; bottom:0; width:9px;
+    z-index:1001; cursor:col-resize; touch-action:none; }
+  .splitter.left { left:calc(var(--left-panel,270px) - 5px); }
+  .splitter.right { right:calc(var(--right-panel,440px) - 5px); }
+  main.left-closed .splitter.left { left:0; }
+  main.right-closed .splitter.right { right:0; }
+  .splitter:hover, .splitter.dragging {
+    background:color-mix(in srgb, var(--accent) 25%, transparent); }
+  .splitter button { position:absolute; top:50%; transform:translateY(-50%);
+    width:16px; height:46px; padding:0; font-size:13px; line-height:1;
+    border:1px solid var(--rule); border-radius:4px; background:var(--surface);
+    color:var(--ink-2); cursor:pointer; }
+  .splitter.left button { left:5px; }
+  .splitter.right button { right:5px; }
+}
 @media (max-width:860px) {
   main { grid-template-columns:1fr; grid-template-rows:auto 60vh auto; }
   nav { border-right:0; border-bottom:1px solid var(--rule); max-height:40vh; }
@@ -215,6 +238,10 @@ aside h2 { font-size:14px; margin:0; font-weight:600; }
     <div class="chart" id="chart"><div class="tip" id="tip"></div></div>
     <div><button id="clear">Clear all</button></div>
   </aside>
+  <div class="splitter left" data-side="left" title="Drag to resize the panel">
+    <button aria-label="Hide or show the left panel">‹</button></div>
+  <div class="splitter right" data-side="right" title="Drag to resize the panel">
+    <button aria-label="Hide or show the right panel">›</button></div>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
@@ -1110,6 +1137,53 @@ document.getElementById("next").addEventListener("click", () => step(1));
 
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
   paint(); chart(); });
+
+// The panels on each side of the map: dragging an edge sets the width of its
+// panel, down to nothing (closed); the arrow closes the panel or brings it
+// back to the width it had.
+(() => {
+  const main = document.querySelector("main"), kept = {left: 270, right: 440};
+  const isClosed = side => main.classList.contains(side + "-closed");
+  const set = (side, width) => {
+    const closed = width < 80;
+    if (!closed) kept[side] = width;
+    main.classList.toggle(side + "-closed", closed);
+    main.style.setProperty(`--${side}-panel`, (closed ? 0 : width) + "px");
+    main.querySelector(`.splitter.${side} button`).textContent =
+      (side === "left") === closed ? "›" : "‹";
+  };
+  for (const bar of main.querySelectorAll(".splitter")) {
+    const side = bar.dataset.side, other = side === "left" ? "right" : "left",
+      button = bar.querySelector("button");
+    let before = kept[side];   // the width when a drag starts
+    button.addEventListener("click", () => {
+      set(side, isClosed(side) ? kept[side] : 0);
+      map.invalidateSize({pan: false});
+    });
+    bar.addEventListener("pointerdown", ev => {
+      if (ev.target === button) return;
+      before = kept[side];
+      bar.setPointerCapture(ev.pointerId);
+      bar.classList.add("dragging");
+      ev.preventDefault();
+    });
+    bar.addEventListener("pointermove", ev => {
+      if (!bar.classList.contains("dragging")) return;
+      const box = main.getBoundingClientRect(),
+        most = box.width - (isClosed(other) ? 0 : kept[other]) - 120,
+        width = side === "left" ? ev.clientX - box.left : box.right - ev.clientX;
+      set(side, Math.max(0, Math.min(width, most)));
+    });
+    const stop = () => {
+      if (!bar.classList.contains("dragging")) return;
+      bar.classList.remove("dragging");
+      if (isClosed(side)) kept[side] = before;   // dragged shut: the arrow brings that width back
+      map.invalidateSize({pan: false});
+    };
+    bar.addEventListener("pointerup", stop);
+    bar.addEventListener("pointercancel", stop);
+  }
+})();
 
 document.getElementById("title").textContent =
   `Communes, ${D.years[0]}–${D.years[D.years.length - 1]}`;
