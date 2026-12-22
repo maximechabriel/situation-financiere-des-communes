@@ -256,7 +256,7 @@ aside h2 { font-size:14px; margin:0; font-weight:600; }
   panel.append(options, variables);
 })();
 </script>
-<div id="loadingNotice" style="position:fixed;inset:0;z-index:5000;display:flex;align-items:center;justify-content:center;background:var(--surface);color:var(--ink-2);font-size:15px;text-align:center;padding:24px">Loading the map. This can take up to a minute on a slow connection.</div>
+<div id="loadingNotice" style="position:fixed;inset:0;z-index:5000;display:flex;align-items:center;justify-content:center;background:var(--surface);color:var(--ink-2);font-size:15px;text-align:center;padding:24px">Loading the map…</div>
 <script>
 (() => {
   const number = text => { let h = 2166136261; for (const c of new TextEncoder().encode(text)) h = Math.imul(h ^ c, 16777619) >>> 0; return h; };
@@ -279,16 +279,30 @@ aside h2 { font-size:14px; margin:0; font-weight:600; }
       to.enqueue(out);
     } });
   };
-  window.communeReadPacked = async address => {
+  // The file the page opens on says how far it is: a percentage and the time left.
+  const counted = answer => {
+    const expected = +answer.headers.get("Content-Length") || 0, started = performance.now();
+    let arrived = 0, shownAt = 0;
+    return answer.body.pipeThrough(new TransformStream({ transform(chunk, to) {
+      arrived += chunk.byteLength; to.enqueue(chunk);
+      const now = performance.now(), notice = document.getElementById("loadingNotice");
+      if (!expected || !notice || now - shownAt < 200) return;
+      shownAt = now;
+      const done = Math.min(1, arrived / expected), spent = (now - started) / 1000;
+      const left = done > 0.03 && spent > 1 ? spent * (1 - done) / done : null;
+      notice.textContent = "Loading the map: " + Math.round(100 * done) + "%" + (left === null ? "" : left < 60 ? " · about " + Math.max(1, Math.round(left)) + " s left" : " · about " + Math.round(left / 60) + " min left");
+    } }));
+  };
+  window.communeReadPacked = async (address, opening) => {
     const answer = await fetch(address);
     if (!answer.ok) throw new Error(address);
     const [path, stamp] = address.split("?"), back = backOf(stamp);
-    const unpacked = answer.body.pipeThrough(lift(path.split("/").pop(), stamp)).pipeThrough(new DecompressionStream(String.fromCharCode(103, 122, 105, 112)));
+    const unpacked = (opening ? counted(answer) : answer.body).pipeThrough(lift(path.split("/").pop(), stamp)).pipeThrough(new DecompressionStream(String.fromCharCode(103, 122, 105, 112)));
     const bytes = new Uint8Array(await new Response(unpacked).arrayBuffer());
     for (let i = 0; i < bytes.length; i++) if (bytes[i] < 128) bytes[i] = back[bytes[i]];
     return JSON.parse(new TextDecoder().decode(bytes));
   };
-  window.communeReadPacked("commune_map_data/base.bin?1797944381").then(async data => {
+  window.communeReadPacked("commune_map_data/base.bin?1953605577", true).then(async data => {
     window.D = data;
 
 (function () {
@@ -1306,7 +1320,7 @@ document.getElementById("loadingNotice").remove();
     const chips = document.querySelectorAll("#chips .chip");
     if (chips.length && !pages && !asked) {
       asked = true;
-      window.communeReadPacked("commune_map_data/gallica_pages.bin?1797944381").then(packed => window.gallicaPages(packed));
+      window.communeReadPacked("commune_map_data/gallica_pages.bin?1391769057").then(packed => window.gallicaPages(packed));
     }
     for (const chip of chips) {
       chip.querySelector("a")?.remove();
