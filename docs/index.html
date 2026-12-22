@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta name="robots" content="noai, noimageai"/>
 <meta charset="utf-8">
@@ -302,7 +302,7 @@ aside h2 { font-size:14px; margin:0; font-weight:600; }
     for (let i = 0; i < bytes.length; i++) if (bytes[i] < 128) bytes[i] = back[bytes[i]];
     return JSON.parse(new TextDecoder().decode(bytes));
   };
-  window.communeReadPacked("commune_map_data/base.bin?1953605577", true).then(async data => {
+  window.communeReadPacked("commune_map_data/base.bin?4235042364", true).then(async data => {
     window.D = data;
 
 (function () {
